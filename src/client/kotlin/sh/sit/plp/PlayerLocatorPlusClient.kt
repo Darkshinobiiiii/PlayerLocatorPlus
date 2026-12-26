@@ -2,50 +2,48 @@ package sh.sit.plp
 
 import com.mojang.datafixers.util.Either
 import net.fabricmc.api.ClientModInitializer
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking
-import net.minecraft.client.Minecraft
-import net.minecraft.client.renderer.RenderPipelines
 import net.minecraft.client.DeltaTracker
+import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.PlayerFaceExtractor
+import net.minecraft.client.renderer.RenderPipelines
 import net.minecraft.client.renderer.entity.LivingEntityRenderer
-import net.minecraft.world.entity.LivingEntity
+import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.resources.Identifier
 import net.minecraft.util.Mth
-import net.minecraft.world.phys.Vec3
 import net.minecraft.util.profiling.Profiler
+import net.minecraft.world.entity.EquipmentSlot
+import net.minecraft.world.entity.LivingEntity
+import net.minecraft.world.entity.player.Player
 import net.minecraft.world.level.GameType
+import net.minecraft.world.phys.Vec3
 import org.joml.Vector2d
-import org.joml.Vector3f
 import sh.sit.plp.PlayerLocatorPlus.config
-import sh.sit.plp.config.ConfigManagerClient
-import sh.sit.plp.network.PlayerLocationsS2CPayload
-import sh.sit.plp.network.RelativePlayerLocation
+import sh.sit.plp.config.ConfigManager
+import sh.sit.plp.config.ModConfig
 import sh.sit.plp.util.Animatable
+import sh.sit.plp.util.ColorUtils
 import sh.sit.plp.util.MathUtils
 import java.util.*
-import java.util.concurrent.locks.ReentrantLock
 import kotlin.math.abs
 import kotlin.math.round
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 object PlayerLocatorPlusClient : ClientModInitializer {
-    private val EXPERIENCE_BAR_BACKGROUND_TEXTURE = Identifier.fromNamespaceAndPath(PlayerLocatorPlus.MOD_ID, "hud/empty_bar")
-    private val PLAYER_MARK_TEXTURE = Identifier.fromNamespaceAndPath(PlayerLocatorPlus.MOD_ID, "hud/player_mark")
-    private val PLAYER_MARK_UP_TEXTURE = Identifier.fromNamespaceAndPath(PlayerLocatorPlus.MOD_ID, "hud/player_mark_up")
-    private val PLAYER_MARK_DOWN_TEXTURE = Identifier.fromNamespaceAndPath(PlayerLocatorPlus.MOD_ID, "hud/player_mark_down")
-    private val PLAYER_MARK_WHITE_OUTLINE_TEXTURE = Identifier.fromNamespaceAndPath(PlayerLocatorPlus.MOD_ID, "hud/player_mark_white_outline")
+    private val EXPERIENCE_BAR_BACKGROUND_TEXTURE = texture("hud/empty_bar")
+    private val PLAYER_MARK_TEXTURE = texture("hud/player_mark")
+    private val PLAYER_MARK_UP_TEXTURE = texture("hud/player_mark_up")
+    private val PLAYER_MARK_DOWN_TEXTURE = texture("hud/player_mark_down")
+    private val PLAYER_MARK_WHITE_OUTLINE_TEXTURE = texture("hud/player_mark_white_outline")
+    private val PLAYER_MARK_TEXTURES = Array(7) { texture("hud/player_mark_$it") }
 
-    private val PLAYER_MARK_TEXTURES = arrayOf(
-        Identifier.fromNamespaceAndPath(PlayerLocatorPlus.MOD_ID, "hud/player_mark_0"),
-        Identifier.fromNamespaceAndPath(PlayerLocatorPlus.MOD_ID, "hud/player_mark_1"),
-        Identifier.fromNamespaceAndPath(PlayerLocatorPlus.MOD_ID, "hud/player_mark_2"),
-        Identifier.fromNamespaceAndPath(PlayerLocatorPlus.MOD_ID, "hud/player_mark_3"),
-        Identifier.fromNamespaceAndPath(PlayerLocatorPlus.MOD_ID, "hud/player_mark_4"),
-        Identifier.fromNamespaceAndPath(PlayerLocatorPlus.MOD_ID, "hud/player_mark_5"),
-        Identifier.fromNamespaceAndPath(PlayerLocatorPlus.MOD_ID, "hud/player_mark_6"),
+    private val HIDING_HEADS = setOf(
+        "minecraft:zombie_head",
+        "minecraft:creeper_head",
+        "minecraft:dragon_head",
+        "minecraft:player_head",
+        "minecraft:piglin_head",
     )
 
     private const val NAME_PLAQUE_PADDING_X = 4
@@ -59,9 +57,14 @@ object PlayerLocatorPlusClient : ClientModInitializer {
     // for mixin
     val currentHudOffset get() = hudOffset.currentValue
 
-    private val relativePositionsLock = ReentrantLock()
-    private var lastUpdatePosition = Vec3.ZERO
-    private val relativePositions = mutableMapOf<UUID, RelativePlayerLocation>()
+    private data class Marker(
+        val playerUuid: UUID,
+        /** from the local player towards the target */
+        val direction: Vec3,
+        /** in blocks */
+        val distance: Float,
+        val color: Int,
+    )
 
     private data class NamePlaque(
         val x: Int,
@@ -69,34 +72,10 @@ object PlayerLocatorPlusClient : ClientModInitializer {
         val progress: Double
     )
 
+    private fun texture(path: String) = Identifier.fromNamespaceAndPath(PlayerLocatorPlus.MOD_ID, path)
+
     override fun onInitializeClient() {
-        ConfigManagerClient.init()
-
-        ClientPlayNetworking.registerGlobalReceiver(PlayerLocationsS2CPayload.ID) { payload, _ ->
-            relativePositionsLock.lock()
-            if (payload.fullReset) {
-                relativePositions.clear()
-            } else {
-                payload.removeUuids.forEach {
-                    relativePositions.remove(it)
-                }
-            }
-
-            for (update in payload.locationUpdates) {
-                relativePositions.compute(update.playerUuid) { _, _ ->
-                    update
-                }
-            }
-
-            lastUpdatePosition = Minecraft.getInstance().player?.position() ?: Vec3.ZERO
-            relativePositionsLock.unlock()
-        }
-
-        ClientPlayConnectionEvents.DISCONNECT.register { _, _ ->
-            relativePositionsLock.lock()
-            relativePositions.clear()
-            relativePositionsLock.unlock()
-        }
+        ConfigManager.init()
     }
 
     fun isBarVisible(): Boolean {
@@ -105,7 +84,6 @@ object PlayerLocatorPlusClient : ClientModInitializer {
         val player = client.player ?: return false
         val interactionManager = client.gameMode ?: return false
         val hud = client.gui.hud
-        val networkHandler = client.connection
 
         // hide when disabled
         if (!config.visible) {
@@ -115,12 +93,11 @@ object PlayerLocatorPlusClient : ClientModInitializer {
         if (hud.isHidden) {
             return false
         }
-        // hide when there are no other players online and relativePositions is empty
+        // hide when there's nobody else to show
         if (
             !config.visibleEmpty &&
-            relativePositions.isEmpty() &&
-            networkHandler?.onlinePlayers?.any { it.profile.id != player.uuid } != true &&
-            getVanillaWaypoints(client).isEmpty()
+            client.connection?.onlinePlayers?.any { it.profile.id != player.uuid } != true &&
+            getWaypointMarkers(client).isEmpty()
         ) {
             return false
         }
@@ -137,14 +114,14 @@ object PlayerLocatorPlusClient : ClientModInitializer {
     }
 
     fun render(context: GuiGraphicsExtractor, tickCounter: DeltaTracker) {
-        if (!config.visible) return
-
         if (!isBarVisible()) return
 
         val client = Minecraft.getInstance()
-        Profiler.get().push("plp")
         val player = client.player ?: return
         val interactionManager = client.gameMode ?: return
+        val partialTick = tickCounter.getGameTimeDeltaPartialTick(false)
+
+        Profiler.get().push("plp")
 
         val barWidth = 182
         val x = context.guiWidth() / 2 - 91
@@ -155,31 +132,17 @@ object PlayerLocatorPlusClient : ClientModInitializer {
             context.blitSprite(RenderPipelines.GUI_TEXTURED, EXPERIENCE_BAR_BACKGROUND_TEXTURE, x, y, barWidth, 5)
         }
 
-        relativePositionsLock.lock()
-
         val namePlaques = mutableListOf<NamePlaque>()
 
         val isTabPressed = client.options.keyPlayerList.isDown
 
-        for (position in (relativePositions.values.asSequence() + getVanillaWaypoints(client))) {
-            val playerMarker = player.level().getEntity(position.playerUuid)
-            val actualPosition = playerMarker
-                ?.getPosition(tickCounter.getGameTimeDeltaPartialTick(false))
-            val direction = if (actualPosition != null) {
-                actualPosition.subtract(player.getPosition(tickCounter.getGameTimeDeltaPartialTick(false)))
-            } else if (position.distance == 0f) {
-                Vec3(position.direction)
-            } else {
-                val projectedPosition = lastUpdatePosition
-                    .add(Vec3(position.direction).scale(position.distance.toDouble()))
-                projectedPosition.subtract(player.getPosition(tickCounter.getGameTimeDeltaPartialTick(false)))
-            }
-
+        for (marker in getNearbyMarkers(client, partialTick) + getWaypointMarkers(client)) {
+            val direction = marker.direction
             val direction2d = Vector2d(direction.x, direction.z)
             if (!direction2d.isFinite) {
                 continue
             }
-            val rotationVec = player.getViewVector(tickCounter.getGameTimeDeltaPartialTick(false))
+            val rotationVec = player.getViewVector(partialTick)
             var relativeAngle = -direction2d.angle(Vector2d(rotationVec.x, rotationVec.z)) * 180.0 / Math.PI
             if (relativeAngle.isNaN()) {
                 relativeAngle = 0.0
@@ -199,17 +162,16 @@ object PlayerLocatorPlusClient : ClientModInitializer {
 
             val showHeadIcon = config.alwaysShowHeads || (config.showHeadsOnTab && isTabPressed)
 
-            val playerList = client.connection?.onlinePlayers ?: emptyList()
-            val playerListEntry = playerList.find { it.profile.id == position.playerUuid }
+            val playerListEntry = client.connection?.getPlayerInfo(marker.playerUuid)
 
             val opacity = if (config.fadeMarkers) {
-                val dist = position.distance.coerceIn(config.fadeStart.toFloat(), config.fadeEnd.toFloat())
+                val dist = marker.distance.coerceIn(config.fadeStart.toFloat(), config.fadeEnd.toFloat())
                 val fadeProgress = 1 - (dist - config.fadeStart) / (config.fadeEnd - config.fadeStart)
                 (((1 - config.fadeEndOpacity) * fadeProgress + config.fadeEndOpacity) * 255).roundToInt()
             } else {
                 255
             }
-            val color = (opacity shl 24) or (position.color and 0xFFFFFF)
+            val color = (opacity shl 24) or (marker.color and 0xFFFFFF)
 
             // store marker information for name plaque rendering later
             if (playerListEntry != null && config.showNamesOnTab) {
@@ -223,8 +185,8 @@ object PlayerLocatorPlusClient : ClientModInitializer {
             }
 
             if (playerListEntry == null || !showHeadIcon) {
-                val texture = if (config.shrinkMarkers) {
-                    val dist = position.distance.coerceIn(config.shrinkStart.toFloat(), config.shrinkEnd.toFloat())
+                val markTexture = if (config.shrinkMarkers) {
+                    val dist = marker.distance.coerceIn(config.shrinkStart.toFloat(), config.shrinkEnd.toFloat())
                     val shrinkProgress = (dist - config.shrinkStart) / (config.shrinkEnd - config.shrinkStart)
                     val textureIdx = (shrinkProgress * PLAYER_MARK_TEXTURES.size).toInt()
                         .coerceAtMost(PLAYER_MARK_TEXTURES.size - 1)
@@ -233,26 +195,11 @@ object PlayerLocatorPlusClient : ClientModInitializer {
                     PLAYER_MARK_TEXTURE
                 }
 
-                context.blitSprite(
-                    /* renderPipeline = */ RenderPipelines.GUI_TEXTURED,
-                    /* location = */ texture,
-                    /* x = */ markX,
-                    /* y = */ y - 1,
-                    /* width = */ 7,
-                    /* height = */ 7,
-                    /* color = */ color,
-                )
+                context.blitSprite(RenderPipelines.GUI_TEXTURED, markTexture, markX, y - 1, 7, 7, color)
             } else {
-                context.blitSprite(
-                    /* renderPipeline = */ RenderPipelines.GUI_TEXTURED,
-                    /* location = */ PLAYER_MARK_WHITE_OUTLINE_TEXTURE,
-                    /* x = */ markX,
-                    /* y = */ y - 1,
-                    /* width = */ 7,
-                    /* height = */ 7,
-                    /* color = */ color,
-                )
+                context.blitSprite(RenderPipelines.GUI_TEXTURED, PLAYER_MARK_WHITE_OUTLINE_TEXTURE, markX, y - 1, 7, 7, color)
 
+                val entity = client.level?.getPlayerByUUID(marker.playerUuid)
                 PlayerFaceExtractor.extractRenderState(
                     /* graphics = */ context,
                     /* texture = */ playerListEntry.skin.body.texturePath(),
@@ -260,9 +207,7 @@ object PlayerLocatorPlusClient : ClientModInitializer {
                     /* y = */ y,
                     /* size = */ 5,
                     /* hat = */ playerListEntry.showHat(),
-                    /* flip = */ (playerMarker as? LivingEntity)
-                        ?.let { LivingEntityRenderer.isUpsideDownName(it.name.string) }
-                        ?: false,
+                    /* flip = */ entity?.let { LivingEntityRenderer.isUpsideDownName(it.name.string) } ?: false,
                     /* color = */ -1
                 )
             }
@@ -270,23 +215,9 @@ object PlayerLocatorPlusClient : ClientModInitializer {
             if (config.showHeight) {
                 val heightDiffNormalized = direction.normalize().y
                 if (heightDiffNormalized > 0.5) { // about 45 deg
-                    context.blitSprite(
-                        /* renderPipeline = */ RenderPipelines.GUI_TEXTURED,
-                        /* location = */ PLAYER_MARK_UP_TEXTURE,
-                        /* x = */ markX + 1,
-                        /* y = */ y - 5,
-                        /* width = */ 5,
-                        /* height = */ 4,
-                    )
+                    context.blitSprite(RenderPipelines.GUI_TEXTURED, PLAYER_MARK_UP_TEXTURE, markX + 1, y - 5, 5, 4)
                 } else if (heightDiffNormalized < -0.5) {
-                    context.blitSprite(
-                        /* renderPipeline = */ RenderPipelines.GUI_TEXTURED,
-                        /* location = */ PLAYER_MARK_DOWN_TEXTURE,
-                        /* x = */ markX + 1,
-                        /* y = */ y + 7,
-                        /* width = */ 5,
-                        /* height = */ 4,
-                    )
+                    context.blitSprite(RenderPipelines.GUI_TEXTURED, PLAYER_MARK_DOWN_TEXTURE, markX + 1, y + 7, 5, 4)
                 }
             }
         }
@@ -306,7 +237,6 @@ object PlayerLocatorPlusClient : ClientModInitializer {
             Profiler.get().pop()
         }
 
-        relativePositionsLock.unlock()
         Profiler.get().pop()
     }
 
@@ -375,44 +305,93 @@ object PlayerLocatorPlusClient : ClientModInitializer {
         }
     }
 
-    private fun getVanillaWaypoints(client: Minecraft): List<RelativePlayerLocation> {
+    private fun isHidden(other: Player): Boolean =
+        other.isSpectator ||
+            (config.sneakingHides && (other.isShiftKeyDown || other.isCrouching)) ||
+            // other players' effects aren't sent to clients, only the invisible flag is
+            (config.invisibilityHides && other.isInvisible) ||
+            (config.pumpkinHides && !LivingEntity.PLAYER_NOT_WEARING_DISGUISE_ITEM.test(other)) ||
+            (config.mobHeadsHide &&
+                BuiltInRegistries.ITEM.getKey(other.getItemBySlot(EquipmentSlot.HEAD).item).toString() in HIDING_HEADS)
+
+    /** Players whose entity the server has sent to us, so their exact position is known. */
+    private fun getNearbyMarkers(client: Minecraft, partialTick: Float): List<Marker> {
+        val self = client.player ?: return emptyList()
+        val level = client.level ?: return emptyList()
+        // only tab-listed players, so that NPCs don't get markers
+        val listed = client.connection?.listedOnlinePlayers?.map { it.profile.id }?.toSet() ?: return emptyList()
+        val origin = self.getPosition(partialTick)
+
+        return level.players().mapNotNull { other ->
+            if (other.uuid == self.uuid || other.uuid !in listed || isHidden(other)) return@mapNotNull null
+
+            val direction = other.getPosition(partialTick).subtract(origin)
+            val distance = direction.length().toFloat()
+            if (config.maxDistance != 0 && distance > config.maxDistance) return@mapNotNull null
+
+            val color = when (config.colorMode) {
+                ModConfig.ColorMode.UUID -> ColorUtils.uuidToColor(other.uuid)
+                ModConfig.ColorMode.TEAM_COLOR -> other.teamColor
+                ModConfig.ColorMode.CONSTANT -> config.constantColor
+            }
+            Marker(other.uuid, direction, distance, color)
+        }
+    }
+
+    /** Far away players and custom waypoints, as sent by the server for the vanilla locator bar. */
+    private fun getWaypointMarkers(client: Minecraft): List<Marker> {
         if (!config.showVanillaWaypoints) return emptyList()
 
-        val ret = mutableListOf<RelativePlayerLocation>()
-        client.connection?.waypointManager?.forEachWaypoint(client.cameraEntity!!) { waypoint ->
+        val self = client.player ?: return emptyList()
+        val level = client.level ?: return emptyList()
+        val camera = client.cameraEntity ?: return emptyList()
+        val connection = client.connection ?: return emptyList()
+        // loaded players are drawn from their real position, with the hiding rules applied
+        val loaded = level.players().map { it.uuid }.toSet()
+
+        val ret = mutableListOf<Marker>()
+        connection.waypointManager.forEachWaypoint(camera) { waypoint ->
             val uuid = Either.unwrap(waypoint.id().mapRight {
                 UUID.nameUUIDFromBytes("plp-waypoint:$it".toByteArray())
             })
-            if (relativePositions.contains(uuid)) return@forEachWaypoint
+            if (uuid == self.uuid || uuid in loaded) return@forEachWaypoint
 
-            val tickManager = client.level!!.tickRateManager()
+            val tickManager = level.tickRateManager()
             val relativeYaw = waypoint.yawAngleToCamera(
-                /* level = */ client.level!!,
+                /* level = */ level,
                 /* camera = */ client.gameRenderer.mainCamera(),
                 /* partialTickSupplier = */ { ent ->
                     client.deltaTracker.getGameTimeDeltaPartialTick(!tickManager.isEntityFrozen(ent))
                 }
             )
             val yaw = client.gameRenderer.mainCamera().yaw() + relativeYaw
-            val directionVector = Vector3f(
-                -Mth.sin(yaw * (Mth.PI / 180f)),
-                0f,
-                Mth.cos(yaw * (Mth.PI / 180f))
-            ).normalize()
+            val direction = Vec3(
+                -Mth.sin(yaw * (Mth.PI / 180f)).toDouble(),
+                0.0,
+                Mth.cos(yaw * (Mth.PI / 180f)).toDouble()
+            )
 
-            var distance = waypoint.distanceSquared(client.cameraEntity!!)
-            if (distance == Double.POSITIVE_INFINITY) {
+            var distanceSquared = waypoint.distanceSquared(camera)
+            if (distanceSquared == Double.POSITIVE_INFINITY) {
                 // vanilla thinks the distance is +infinity when the waypoint is >322 blocks away
                 // 110224 = 332^2
-                distance = 110224.0
+                distanceSquared = 110224.0
+            }
+            val distance = sqrt(distanceSquared).toFloat()
+            if (config.maxDistance != 0 && distance > config.maxDistance) return@forEachWaypoint
+
+            val iconColor = waypoint.icon().color
+            val color = if (connection.getPlayerInfo(uuid) == null) {
+                iconColor.orElse(config.constantColor)
+            } else {
+                when (config.colorMode) {
+                    ModConfig.ColorMode.UUID -> ColorUtils.uuidToColor(uuid)
+                    ModConfig.ColorMode.TEAM_COLOR -> iconColor.orElse(0xFFFFFF)
+                    ModConfig.ColorMode.CONSTANT -> config.constantColor
+                }
             }
 
-            ret.add(RelativePlayerLocation(
-                playerUuid = uuid,
-                direction = directionVector,
-                distance = sqrt(distance).toFloat(),
-                color = waypoint.icon().color.orElse(config.constantColor),
-            ))
+            ret.add(Marker(uuid, direction, distance, color))
         }
         return ret
     }

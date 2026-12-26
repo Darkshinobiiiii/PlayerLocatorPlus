@@ -1,4 +1,5 @@
 import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
+import net.fabricmc.loom.task.prod.ClientProductionRunTask
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
@@ -7,7 +8,7 @@ plugins {
 	id 'maven-publish'
 	id "org.jetbrains.kotlin.jvm" version "2.4.0"
 	id "org.jetbrains.kotlin.plugin.serialization" version "2.4.0"
-    id "com.gradleup.shadow" version "9.2.2"
+	id "com.gradleup.shadow" version "9.2.2"
 }
 
 version = project.mod_version
@@ -34,14 +35,14 @@ loom {
 	}
 }
 
-configurations {
-	includeAndExpose
-
-	modApi {
-		extendsFrom includeAndExpose
-	}
-	include {
-		extendsFrom includeAndExpose
+// client smoke test, lives in src/gametest
+fabricApi {
+	configureTests {
+		createSourceSet = true
+		modId = "plp-test"
+		enableGameTests = false
+		enableClientGameTests = true
+		eula = true
 	}
 }
 
@@ -53,16 +54,17 @@ dependencies {
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
 
 	// Cloth Config API
-	api("me.shedaniel.cloth:cloth-config-fabric:26.2.155") {
+	api("me.shedaniel.cloth:cloth-config-fabric:${project.cloth_config_version}") {
 		exclude(group: "net.fabricmc.fabric-api")
 	}
-	// Mod Menu
-	api("com.terraformersmc:modmenu:20.0.0-beta.4")
+	// Mod Menu (optional at runtime)
+	compileOnly("com.terraformersmc:modmenu:${project.modmenu_version}") {
+		transitive = false
+	}
 
-    implementation("org.jetbrains.kotlin:kotlin-stdlib:2.4.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-datetime-jvm:0.7.1")
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.9.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json-jvm:1.9.0")
+	implementation("org.jetbrains.kotlin:kotlin-stdlib:2.4.0")
+	implementation("org.jetbrains.kotlinx:kotlinx-datetime-jvm:0.7.1")
+	implementation("org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.9.0")
 
 	// Better TOML serializer
 	// RANT: So basically Toml4j, the library auto config uses to serialize configs in TOML,
@@ -71,6 +73,14 @@ dependencies {
 	//       in the config. So we opt for a better library that actually implements the latest
 	//       version of the format.
 	implementation("com.akuleshov7:ktoml-core-jvm:0.7.1")
+
+	// mods the smoke test client needs next to our jar
+	productionRuntimeMods("net.fabricmc.fabric-api:fabric-api:${project.fabric_version}") {
+		transitive = false
+	}
+	productionRuntimeMods("me.shedaniel.cloth:cloth-config-fabric:${project.cloth_config_version}") {
+		transitive = false
+	}
 }
 
 processResources {
@@ -86,33 +96,29 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 tasks.withType(KotlinCompile).configureEach {
-    compilerOptions.jvmTarget = JvmTarget.JVM_25
+	compilerOptions.jvmTarget = JvmTarget.JVM_25
 }
 tasks.withType(ShadowJar).configureEach {
-    relocate("kotlin", "sh.sit.plp.kotlin_shaded")
-    relocate("kotlinx", "sh.sit.plp.kotlin_shadedx")
-    relocate("com.akuleshov7.ktoml", "sh.sit.plp.ktoml_shaded")
+	relocate("kotlin", "sh.sit.plp.kotlin_shaded")
+	relocate("kotlinx", "sh.sit.plp.kotlin_shadedx")
+	relocate("com.akuleshov7.ktoml", "sh.sit.plp.ktoml_shaded")
 
-    archiveClassifier = ""
-    addMultiReleaseAttribute = false
-    minimize()
+	archiveClassifier = ""
+	addMultiReleaseAttribute = false
+	minimize()
 
-    from(sourceSets.named("client").map { it.output })
-    from("LICENSE")
+	from(sourceSets.named("client").map { it.output })
+	from("LICENSE")
 
-    dependencies {
-        include(dependency("org.jetbrains.kotlin:kotlin-stdlib"))
-        include(dependency("org.jetbrains.kotlinx:kotlinx-datetime-jvm"))
-        include(dependency("org.jetbrains.kotlinx:kotlinx-serialization-core-jvm"))
-        include(dependency("org.jetbrains.kotlinx:kotlinx-serialization-json-jvm"))
-        include(dependency("com.akuleshov7:ktoml-core-jvm"))
-    }
+	dependencies {
+		include(dependency("org.jetbrains.kotlin:kotlin-stdlib"))
+		include(dependency("org.jetbrains.kotlinx:kotlinx-datetime-jvm"))
+		include(dependency("org.jetbrains.kotlinx:kotlinx-serialization-core-jvm"))
+		include(dependency("com.akuleshov7:ktoml-core-jvm"))
+	}
 }
 
 java {
-	// Loom will automatically attach sourcesJar to a RemapSourcesJar task and to the "build" task
-	// if it is present.
-	// If you remove this line, sources will not be generated.
 	withSourcesJar()
 
 	sourceCompatibility = JavaVersion.VERSION_25
@@ -121,10 +127,26 @@ java {
 
 jar {
 	inputs.property "archivesName", project.base.archivesName
+	// the shadow jar is the real mod file
+	archiveClassifier = "slim"
 
 	from("LICENSE") {
 		rename { "${it}_${inputs.properties.archivesName}"}
 	}
+}
+
+def gametestJar = tasks.register("gametestJar", Jar) {
+	from(sourceSets.gametest.output)
+	archiveClassifier = "gametest"
+	destinationDirectory = layout.buildDirectory.dir("gametest-libs")
+}
+
+// starts a real client with the released jar, not the dev classes
+tasks.register("prodClientTest", ClientProductionRunTask) {
+	mods.setFrom(tasks.named("shadowJar"), gametestJar, configurations.productionRuntimeMods)
+	jvmArgs.add("-Dfabric.client.gametest")
+	runDir = layout.buildDirectory.dir("prodrun")
+	useXVFB = true
 }
 
 // configure the maven publication
@@ -134,13 +156,5 @@ publishing {
 			artifactId = project.archives_base_name
 			from components.java
 		}
-	}
-
-	// See https://docs.gradle.org/current/userguide/publishing_maven.html for information on how to set up publishing.
-	repositories {
-		// Add repositories to publish to here.
-		// Notice: This block does NOT have the same function as the block in the top level.
-		// The repositories here will be used for publishing your artifact, not for
-		// retrieving dependencies.
 	}
 }
