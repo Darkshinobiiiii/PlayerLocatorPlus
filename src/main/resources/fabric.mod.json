@@ -20,7 +20,7 @@
   ],
   "entrypoints": {
     "client": [
-      "sh.sit.plp.LocatorConfig$Init"
+      "sh.sit.plp.LocatorConfig\$Init"
     ],
     "modmenu": [
       "sh.sit.plp.ModMenuEntrypoint"
