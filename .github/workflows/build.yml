@@ -15,7 +15,7 @@ env:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: checkout repository
         uses: actions/checkout@v4
@@ -61,8 +61,27 @@ jobs:
               kill -9 "$pid"
             done
           ) > /dev/null 2>&1 &
+          echo $! > /tmp/watchdog
           set -o pipefail
           xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew prodClientTest --no-daemon --stacktrace 2>&1 | tee test.log
+          kill "$(cat /tmp/watchdog)" || true
+      - name: LAN test, a second client without the mod joins
+        timeout-minutes: 18
+        run: |
+          mkdir -p /tmp/plp-sync build/prodrun-host build/prodrun-guest
+          for d in build/prodrun-host build/prodrun-guest; do
+            printf 'version:4896\nonboardAccessibility:false\npreferredGraphicsBackend:"opengl"\nrenderDistance:5\nmaxFps:30\n' > $d/options.txt
+          done
+          cp -r "$PWD" /tmp/guest
+          timeout 900 xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew prodLanHost --no-daemon --stacktrace > lan-host.log 2>&1 &
+          HOST=$!
+          sleep 20
+          GUEST=0
+          (cd /tmp/guest && timeout 880 xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew prodLanGuest --no-daemon --stacktrace > "$GITHUB_WORKSPACE/lan-guest.log" 2>&1) || GUEST=$?
+          RESULT=0
+          wait $HOST || RESULT=$?
+          grep -h PLPTEST lan-host.log lan-guest.log || true
+          [ "$RESULT" = 0 ] && [ "$GUEST" = 0 ]
       - name: mark the release as tested
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         run: gh release edit "v$(sed -n 's/^mod_version=//p' gradle.properties)" --prerelease=false --latest
@@ -72,8 +91,11 @@ jobs:
           RESULT: ${{ job.status }}
         run: |
           mkdir -p /tmp/ci
-          for f in build.log test.log threads.txt; do [ -f "$f" ] && cut -c1-600 "$f" | tail -c 200000 > "/tmp/ci/$f"; done
+          for f in build.log test.log threads.txt lan-host.log lan-guest.log; do [ -f "$f" ] && cut -c1-600 "$f" | tail -c 200000 > "/tmp/ci/$f"; done
+          grep -h PLPTEST lan-host.log lan-guest.log > /tmp/ci/lan-results.txt 2>/dev/null || true
           cp build/prodrun/screenshots/*.png /tmp/ci/ 2>/dev/null || true
+          for f in build/prodrun-host/screenshots/*.png; do cp "$f" "/tmp/ci/host_$(basename "$f")" 2>/dev/null || true; done
+          for f in /tmp/guest/build/prodrun-guest/screenshots/*.png; do cp "$f" "/tmp/ci/guest_$(basename "$f")" 2>/dev/null || true; done
           cd /tmp/ci
           echo "$GITHUB_SHA $RESULT" > status.txt
           git init -q

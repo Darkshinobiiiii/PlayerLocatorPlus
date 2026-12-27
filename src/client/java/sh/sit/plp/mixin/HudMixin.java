@@ -27,15 +27,24 @@ public class HudMixin {
 	@Unique
 	private LocatorBar plp$markers;
 
-	// keep the XP bar where vanilla would swap in the locator bar
+	// keep the XP bar where vanilla would swap in the locator bar, or the jump bar while not jumping
 	@Inject(method = "nextContextualInfoState", at = @At("RETURN"), cancellable = true)
 	private void plp$keepExperienceBar(CallbackInfoReturnable<Hud.ContextualInfo> cir) {
 		Hud.ContextualInfo info = cir.getReturnValue();
-		if (info == Hud.ContextualInfo.LOCATOR && minecraft.gameMode.hasExperience()) {
+		boolean replaceable = info == Hud.ContextualInfo.LOCATOR
+				|| (info == Hud.ContextualInfo.JUMPABLE_VEHICLE && !plp$jumping());
+		if (replaceable && minecraft.gameMode.hasExperience()) {
 			info = Hud.ContextualInfo.EXPERIENCE;
 			cir.setReturnValue(info);
 		}
 		LocatorOverlay.experienceBar = info == Hud.ContextualInfo.EXPERIENCE;
+	}
+
+	@Unique
+	private boolean plp$jumping() {
+		if (minecraft.player.getJumpRidingScale() > 0) return true;
+		var vehicle = minecraft.player.jumpableVehicle();
+		return vehicle != null && vehicle.getJumpCooldown() > 0;
 	}
 
 	// move the rest of the HUD up while names are showing

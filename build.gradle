@@ -40,6 +40,11 @@ fabricApi {
 	}
 }
 
+configurations {
+	lanHostMods
+	lanGuestMods
+}
+
 dependencies {
 	minecraft "net.minecraft:minecraft:${project.minecraft_version}"
 	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
@@ -62,6 +67,19 @@ dependencies {
 	productionRuntimeMods("maven.modrinth:better-mount-hud:1.3.1") {
 		transitive = false
 	}
+
+	// LAN test: the host has our mod without Better Mount HUD, the guest has neither
+	lanHostMods("net.fabricmc.fabric-api:fabric-api:${project.fabric_version}") {
+		transitive = false
+	}
+	lanHostMods(fabricApi.module("fabric-client-gametest-api-v1", project.fabric_version))
+	lanHostMods("me.shedaniel.cloth:cloth-config-fabric:${project.cloth_config_version}") {
+		transitive = false
+	}
+	lanGuestMods("net.fabricmc.fabric-api:fabric-api:${project.fabric_version}") {
+		transitive = false
+	}
+	lanGuestMods(fabricApi.module("fabric-client-gametest-api-v1", project.fabric_version))
 }
 
 processResources {
@@ -92,12 +110,46 @@ def gametestJar = tasks.register("gametestJar", Jar) {
 	destinationDirectory = layout.buildDirectory.dir("gametest-libs")
 }
 
+def lanJar = { String role, String testClass ->
+	tasks.register("${role}TestJar", Jar) {
+		from(sourceSets.gametest.output) {
+			include "sh/sit/plp/test/${testClass}*.class"
+		}
+		from("src/lan/${role}")
+		archiveClassifier = role
+		destinationDirectory = layout.buildDirectory.dir("gametest-libs")
+	}
+}
+def hostTestJar = lanJar("host", "LanHostTest")
+def guestTestJar = lanJar("guest", "LanGuestTest")
+
 // starts a real client with the released jar, not the dev classes
+def configureClient = { ClientProductionRunTask task, String dir ->
+	task.jvmArgs.add("-Dfabric.client.gametest")
+	task.jvmArgs.add("-Drenderpearl.vulkan.allowcpudevice=true")
+	task.runDir = layout.buildDirectory.dir(dir)
+	// CI provides its own 24-bit display, the 8-bit default froze the renderer
+	task.useXVFB = false
+}
+
 tasks.register("prodClientTest", ClientProductionRunTask) {
 	mods.setFrom(tasks.named("jar"), gametestJar, configurations.productionRuntimeMods)
-	jvmArgs.add("-Dfabric.client.gametest")
-	jvmArgs.add("-Drenderpearl.vulkan.allowcpudevice=true")
-	runDir = layout.buildDirectory.dir("prodrun")
-	// CI provides its own 24-bit display, the 8-bit default froze the renderer
-	useXVFB = false
+	configureClient(it, "prodrun")
+}
+
+def lanClient = { ClientProductionRunTask task, String role, String username ->
+	configureClient(task, "prodrun-${role}")
+	task.jvmArgs.add("-Dfabric.client.gametest.disableNetworkSynchronizer=true")
+	task.jvmArgs.add("-Dplp.sync=/tmp/plp-sync")
+	task.programArgs.addAll("--username", username)
+}
+
+tasks.register("prodLanHost", ClientProductionRunTask) {
+	mods.setFrom(tasks.named("jar"), hostTestJar, configurations.lanHostMods)
+	lanClient(it, "host", "Host")
+}
+
+tasks.register("prodLanGuest", ClientProductionRunTask) {
+	mods.setFrom(guestTestJar, configurations.lanGuestMods)
+	lanClient(it, "guest", "Guest")
 }
