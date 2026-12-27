@@ -36,6 +36,13 @@ public class PlpClientTest implements FabricClientGameTest {
 				server.getPlayerList().placeNewPlayer(connection, friend, cookie);
 			});
 			world.getServer().runCommand("execute as @p[name=!Friend] at @s run tp Friend ~ ~ ~20");
+			context.waitTicks(10);
+			// nothing ticks a fake connection, and a player that never ticked is left off the locator bar
+			world.getServer().runOnServer(server -> {
+				ServerPlayer friend = server.getPlayerList().getPlayerByName("Friend");
+				friend.doTick();
+				server.overworld().getWaypointManager().trackWaypoint(friend);
+			});
 			context.waitTicks(60);
 			assertBarVisible(context, true);
 			context.takeScreenshot("locator");
@@ -69,7 +76,9 @@ public class PlpClientTest implements FabricClientGameTest {
 	private static void assertBarVisible(ClientGameTestContext context, boolean expected) {
 		context.runOnClient(client -> {
 			if (PlayerLocatorPlusClient.INSTANCE.isBarVisible() != expected) {
-				throw new AssertionError("expected locator bar visible = " + expected);
+				StringBuilder seen = new StringBuilder();
+				client.getConnection().getWaypointManager().forEachWaypoint(client.getCameraEntity(), w -> seen.append(w.id()).append(' '));
+				throw new AssertionError("expected locator bar visible = " + expected + ", client waypoints: " + seen);
 			}
 		});
 	}
