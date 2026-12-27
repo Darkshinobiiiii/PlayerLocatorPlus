@@ -8,6 +8,10 @@ on:
 permissions:
   contents: write
 
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -29,23 +33,13 @@ jobs:
           chmod +x ./gradlew
           set -o pipefail
           ./gradlew build --stacktrace 2>&1 | tee build.log
-      - name: start a real client with the built jar
-        run: |
-          set -o pipefail
-          ./gradlew prodClientTest --stacktrace 2>&1 | tee test.log
       - name: capture build artifacts
-        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: Artifacts
-          path: |
-            build/libs/
-            build/prodrun/screenshots/
+          path: build/libs/
       - name: publish release
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
         run: |
           VERSION=$(sed -n 's/^mod_version=//p' gradle.properties)
           TAG="v$VERSION"
@@ -53,17 +47,35 @@ jobs:
           test -f "$JAR"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$JAR" --clobber
+            gh release edit "$TAG" --prerelease
           else
-            gh release create "$TAG" "$JAR" --target "$GITHUB_SHA" --title "Player Locator Plus $VERSION (client-side)" --notes-file .github/release-notes.md
+            gh release create "$TAG" "$JAR" --prerelease --target "$GITHUB_SHA" --title "Player Locator Plus $VERSION (client-side)" --notes-file .github/release-notes.md
           fi
+      - name: start a real client with the built jar
+        timeout-minutes: 12
+        run: |
+          mkdir -p build/prodrun
+          printf 'version:4896\nonboardAccessibility:false\n' > build/prodrun/options.txt
+          # if the client hangs, record what every thread is doing and stop it
+          (
+            sleep 240
+            for pid in $(jps -l | awk '/KnotClient/ {print $1}'); do
+              jstack "$pid" > threads.txt
+              kill -9 "$pid"
+            done
+          ) > /dev/null 2>&1 &
+          set -o pipefail
+          ./gradlew prodClientTest --stacktrace 2>&1 | tee test.log
+      - name: mark the release as tested
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: gh release edit "v$(sed -n 's/^mod_version=//p' gradle.properties)" --prerelease=false --latest
       - name: save logs and screenshots to the ci-logs branch
         if: always() && github.event_name != 'pull_request'
         env:
           RESULT: ${{ job.status }}
-          TOKEN: ${{ github.token }}
         run: |
           mkdir -p /tmp/ci
-          for f in build.log test.log; do [ -f "$f" ] && tail -c 150000 "$f" > "/tmp/ci/$f"; done
+          for f in build.log test.log threads.txt; do [ -f "$f" ] && cut -c1-600 "$f" | tail -c 200000 > "/tmp/ci/$f"; done
           cp build/prodrun/screenshots/*.png /tmp/ci/ 2>/dev/null || true
           cd /tmp/ci
           echo "$GITHUB_SHA $RESULT" > status.txt
@@ -71,4 +83,4 @@ jobs:
           git checkout -qb ci-logs
           git add -A
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "logs for $GITHUB_SHA [skip ci]"
-          git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" ci-logs
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" ci-logs
