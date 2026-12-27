@@ -15,9 +15,11 @@ import java.util.List;
 
 @Mixin(value = {ComposedGuiRegistryAccess.class, DefaultGuiRegistryAccess.class, GuiRegistry.class}, remap = false)
 public class AutoconfigGuiRegistryAccessMixin {
-    @Inject(method = "get", at = @At("RETURN"), cancellable = true)
+    // HEAD, so cloth config never gets far enough to log "No GUI provider registered"
+    @Inject(method = "get", at = @At("HEAD"), cancellable = true)
     private void get(String i18n, Field field, Object config, Object defaults, GuiRegistryAccess registry, CallbackInfoReturnable<List<AbstractConfigListEntry>> cir) {
-        if (field.getName().equals("$childSerializers")) {
+        // fields added by kotlinx.serialization, not options
+        if (field.getName().equals("$childSerializers") || field.getName().equals("Companion")) {
             cir.setReturnValue(List.of());
         }
     }

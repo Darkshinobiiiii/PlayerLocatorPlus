@@ -12,14 +12,6 @@ import sh.sit.plp.PlayerLocatorPlus
 @Config(name = PlayerLocatorPlus.MOD_ID)
 @Serializable
 class ModConfig : ConfigData {
-    @ConfigEntry.Gui.Tooltip
-    var maxDistance = 0
-    var sneakingHides = true
-    var pumpkinHides = true
-    @ConfigEntry.Gui.Tooltip
-    var mobHeadsHide = true
-    var invisibilityHides = true
-
     @ConfigEntry.Category("style")
     @ConfigEntry.Gui.Tooltip
     var visible = true
@@ -64,10 +56,6 @@ class ModConfig : ConfigData {
     @TomlInteger(IntegerRepresentation.HEX)
     var constantColor = 0xFFFFFF
 
-    @ConfigEntry.Category("vanilla")
-    @ConfigEntry.Gui.Tooltip
-    var showVanillaWaypoints = true
-
     enum class ColorMode(private val key: String) : Translatable {
         UUID("uuid"),
         TEAM_COLOR("team_color"),
@@ -94,10 +82,6 @@ class ModConfig : ConfigData {
         if (shrinkEnd < 1 || shrinkEnd <= shrinkStart) {
             PlayerLocatorPlus.logger.warn("invalid config: shrinkEnd < 1 or shrinkEnd <= shrinkStart")
             shrinkEnd = shrinkStart + 1
-        }
-        if (maxDistance < 0) {
-            PlayerLocatorPlus.logger.warn("invalid config: maxDistance < 0")
-            maxDistance = 0
         }
     }
 }
