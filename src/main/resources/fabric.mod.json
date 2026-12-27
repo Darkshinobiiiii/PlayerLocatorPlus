@@ -1,26 +1,38 @@
 {
   "schemaVersion": 1,
-  "id": "player-locator-plus",
+  "id": "shinobi-locator",
   "version": "${version}",
-  "name": "Player Locator Plus",
-  "description": "Heads and names on the vanilla locator bar while Tab is held",
+  "name": "Shinobi Locator",
+  "description": "Locator markers on the XP bar, with player heads and names on Tab",
   "authors": [
-    "sit <me@sit.sh>"
+    "Darkshinobiiiii",
+    "sit (original Player Locator Plus)"
   ],
   "contact": {
-    "homepage": "https://modrinth.com/mod/player-locator-plus",
-    "sources": "https://github.com/Darkshinobiiiii/PlayerLocatorPlus",
-    "issues": "https://github.com/Darkshinobiiiii/PlayerLocatorPlus/issues"
+    "sources": "https://github.com/Darkshinobiiiii/PlayerLocatorPlus"
   },
   "license": "GPL-3.0-or-later",
   "icon": "assets/player-locator-plus/icon.png",
   "environment": "client",
+  "accessWidener": "player-locator-plus.accesswidener",
   "mixins": [
     "player-locator-plus.client.mixins.json"
   ],
+  "entrypoints": {
+    "client": [
+      "sh.sit.plp.LocatorConfig$Init"
+    ],
+    "modmenu": [
+      "sh.sit.plp.ModMenuEntrypoint"
+    ]
+  },
   "depends": {
     "fabricloader": ">=0.19.5",
     "minecraft": "~26.3",
-    "java": ">=25"
+    "java": ">=25",
+    "cloth-config": ">=26.3"
+  },
+  "breaks": {
+    "player-locator-plus": "*"
   }
 }
