@@ -43,11 +43,11 @@ jobs:
         run: |
           VERSION=$(sed -n 's/^mod_version=//p' gradle.properties)
           TAG="v$VERSION"
-          JAR="build/libs/player-locator-plus-$VERSION.jar"
+          JAR="build/libs/shinobi-locator-$VERSION.jar"
           test -f "$JAR"
           # recreate, so the tag always matches the source the jar was built from
           gh release delete "$TAG" --yes --cleanup-tag || true
-          gh release create "$TAG" "$JAR" --prerelease --target "$GITHUB_SHA" --title "Player Locator Plus $VERSION (client-side)" --notes-file .github/release-notes.md
+          gh release create "$TAG" "$JAR" --prerelease --target "$GITHUB_SHA" --title "Shinobi Locator $VERSION" --notes-file .github/release-notes.md
       - name: start a real client with the built jar
         timeout-minutes: 12
         run: |

@@ -1,7 +1,8 @@
-The vanilla locator bar for **Minecraft 26.3 (Fabric)**, with player heads and names above the markers while you hold Tab.
+**Shinobi Locator** for Minecraft 26.3 (Fabric). Delete any older Player Locator Plus jar before adding it.
 
-- The bar, its distance icons, colors and arrows are the game's own.
-- Needs the `locator_bar` gamerule on.
-- Put it in your own `mods` folder. Servers and friends joining your world do not need it.
+- XP bar and level number stay visible, with the vanilla locator markers on them.
+- Hold Tab: markers become player heads, names appear above and the HUD moves up.
+- Works alongside Better Mount HUD.
+- Needs the `locator_bar` gamerule on. Nothing to install on the server.
 
-Requires Fabric Loader and Java 25. No other mods.
+Requires Fabric Loader, Cloth Config and Java 25. Mod Menu is optional and gives you the settings screen.

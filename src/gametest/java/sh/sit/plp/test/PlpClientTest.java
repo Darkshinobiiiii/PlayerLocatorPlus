@@ -2,6 +2,7 @@ package sh.sit.plp.test;
 
 import com.mojang.authlib.GameProfile;
 import io.netty.channel.embedded.EmbeddedChannel;
+import me.shedaniel.autoconfig.AutoConfigClient;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
@@ -9,17 +10,19 @@ import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
-import sh.sit.plp.TabOverlay;
+import sh.sit.plp.LocatorConfig;
+import sh.sit.plp.LocatorOverlay;
 
 import java.util.UUID;
 
-/** Adds a second player to a world and checks the Tab view with the gamerule on and off. */
+/** Adds a second player and checks the Tab view on foot, mounted, in creative and with the gamerule off. */
 public class PlpClientTest implements FabricClientGameTest {
 	@Override
 	public void runTest(ClientGameTestContext context) {
 		try (TestSingleplayerContext world = context.worldBuilder().create()) {
 			world.getConnection().waitForChunksRender();
 			world.getServer().runCommand("gamemode survival @p");
+			world.getServer().runCommand("xp add @p 7 levels");
 			world.getServer().runCommand("execute as @p at @s run tp @s ~ ~ ~ 0 0");
 			context.waitTicks(10);
 
@@ -43,20 +46,39 @@ public class PlpClientTest implements FabricClientGameTest {
 			});
 			context.waitTicks(60);
 			assertNames(context, 0);
-			context.takeScreenshot("locator");
+			context.takeScreenshot("on_foot");
 
 			context.getInput().holdKey(options -> options.keyPlayerList);
 			context.waitTicks(20);
 			assertNames(context, 1);
-			context.takeScreenshot("tab");
+			context.takeScreenshot("on_foot_tab");
 
+			world.getServer().runCommand("execute at @p[name=!Friend] run summon horse ~ ~ ~ {Tame:1b,NoAI:1b,Rotation:[0f,0f],equipment:{saddle:{id:\"minecraft:saddle\"}}}");
+			world.getServer().runCommand("ride @p[name=!Friend] mount @n[type=horse]");
+			context.waitTicks(40);
+			assertNames(context, 1);
+			context.takeScreenshot("mounted_tab");
+			world.getServer().runCommand("ride @p[name=!Friend] dismount");
+			world.getServer().runCommand("kill @e[type=horse]");
+
+			world.getServer().runCommand("gamemode creative @p[name=!Friend]");
+			context.waitTicks(40);
+			assertNames(context, 1);
+			context.takeScreenshot("creative_tab");
+
+			world.getServer().runCommand("gamemode survival @p[name=!Friend]");
 			world.getServer().runCommand("gamerule locator_bar false");
 			context.waitTicks(40);
-			context.runOnClient(client -> TabOverlay.shown = 0);
+			context.runOnClient(client -> LocatorOverlay.shown = 0);
 			context.waitTicks(10);
 			assertNames(context, 0);
 			context.takeScreenshot("gamerule_off");
 			context.getInput().releaseKey(options -> options.keyPlayerList);
+
+			context.setScreen(() -> AutoConfigClient.getConfigScreen(LocatorConfig.class, null).get());
+			context.waitTicks(10);
+			context.takeScreenshot("config");
+			context.setScreen(() -> null);
 
 			world.getServer().runOnServer(server ->
 					server.getPlayerList().remove(server.getPlayerList().getPlayerByName("Friend")));
@@ -65,8 +87,8 @@ public class PlpClientTest implements FabricClientGameTest {
 
 	private static void assertNames(ClientGameTestContext context, int expected) {
 		context.runOnClient(client -> {
-			if (TabOverlay.shown != expected) {
-				throw new AssertionError("expected " + expected + " names, drew " + TabOverlay.shown);
+			if (LocatorOverlay.shown != expected) {
+				throw new AssertionError("expected " + expected + " names, drew " + LocatorOverlay.shown);
 			}
 		});
 	}
