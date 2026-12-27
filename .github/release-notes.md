@@ -1,8 +1,9 @@
-**Shinobi Locator** for Minecraft 26.3 (Fabric). Delete any older Player Locator Plus jar before adding it.
+**Shinobi Locator** for Minecraft 26.3 (Fabric). Delete any older Player Locator Plus or Shinobi Locator jar before adding it.
 
-- XP bar and level number stay visible, with the vanilla locator markers on them.
-- Hold Tab: markers become player heads, names appear above and the HUD moves up.
-- Works alongside Better Mount HUD.
+- XP bar and level number stay visible. The game draws its own locator icons on the bar.
+- Up and down arrows only beside the big square icon, so never for far players.
+- Hold Tab: icons become player heads, names appear above and the HUD slides up.
+- Optional distance fade. Works alongside Better Mount HUD.
 - Needs the `locator_bar` gamerule on. Nothing to install on the server.
 
 Requires Fabric Loader, Cloth Config and Java 25. Mod Menu is optional and gives you the settings screen.

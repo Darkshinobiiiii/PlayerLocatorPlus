@@ -15,7 +15,7 @@ import sh.sit.plp.LocatorOverlay;
 
 import java.util.UUID;
 
-/** Adds a second player and checks the Tab view on foot, mounted, in creative and with the gamerule off. */
+/** Adds a second player and checks Tab near and far, mounted, in creative and with the gamerule off. */
 public class PlpClientTest implements FabricClientGameTest {
 	@Override
 	public void runTest(ClientGameTestContext context) {
@@ -26,7 +26,7 @@ public class PlpClientTest implements FabricClientGameTest {
 			world.getServer().runCommand("execute as @p at @s run tp @s ~ ~ ~ 0 0");
 			context.waitTicks(10);
 
-			// a stand-in second player, 20 blocks ahead
+			// a stand-in second player
 			world.getServer().runOnServer(server -> {
 				ServerPlayer host = server.getPlayerList().getPlayers().get(0);
 				CommonListenerCookie cookie = CommonListenerCookie.createInitial(new GameProfile(UUID.randomUUID(), "Friend"), false);
@@ -36,15 +36,7 @@ public class PlpClientTest implements FabricClientGameTest {
 				new EmbeddedChannel(connection);
 				server.getPlayerList().placeNewPlayer(connection, friend, cookie);
 			});
-			world.getServer().runCommand("execute as @p[name=!Friend] at @s run tp Friend ~ ~ ~20");
-			context.waitTicks(10);
-			// nothing ticks a fake connection, and a player that never ticked is left off the locator bar
-			world.getServer().runOnServer(server -> {
-				ServerPlayer friend = server.getPlayerList().getPlayerByName("Friend");
-				friend.doTick();
-				server.overworld().getWaypointManager().trackWaypoint(friend);
-			});
-			context.waitTicks(60);
+			moveFriend(context, world, 20);
 			assertNames(context, 0);
 			context.takeScreenshot("on_foot");
 
@@ -53,21 +45,22 @@ public class PlpClientTest implements FabricClientGameTest {
 			assertNames(context, 1);
 			context.takeScreenshot("on_foot_tab");
 
-			// looking up puts the friend below the view and looking down puts them above, for both arrows
-			for (String[] look : new String[][]{{"-70", "arrow_down"}, {"70", "arrow_up"}, {"0", "level"}}) {
-				world.getServer().runCommand("execute as @p[name=!Friend] at @s run tp @s ~ ~ ~ 0 " + look[0]);
-				context.waitTicks(20);
-				assertNames(context, 1);
-				context.takeScreenshot(look[1]);
-			}
+			// near: looking up gives a down arrow and looking down an up arrow
+			look(context, world, -70, "near_arrow_down");
+			look(context, world, 70, "near_arrow_up");
+			look(context, world, 0, "near_level");
 
-			// the friend is 20 blocks away, so a 10 block limit must remove the arrow
-			context.runOnClient(client -> LocatorConfig.get().arrowDistance = 10);
-			world.getServer().runCommand("execute as @p[name=!Friend] at @s run tp @s ~ ~ ~ 0 70");
-			context.waitTicks(20);
-			context.takeScreenshot("arrow_beyond_limit");
-			context.runOnClient(client -> LocatorConfig.get().arrowDistance = 128);
-			world.getServer().runCommand("execute as @p[name=!Friend] at @s run tp @s ~ ~ ~ 0 0");
+			// far: a small icon and no arrow
+			moveFriend(context, world, 200);
+			assertNames(context, 1);
+			look(context, world, 70, "far_no_arrow");
+			context.runOnClient(client -> {
+				LocatorConfig.get().fadeMarkers = true;
+				LocatorConfig.get().fadeEnd = 200;
+			});
+			look(context, world, 0, "far_faded");
+			context.runOnClient(client -> LocatorConfig.get().fadeMarkers = false);
+			moveFriend(context, world, 20);
 
 			world.getServer().runCommand("execute at @p[name=!Friend] run summon horse ~ ~ ~ {Tame:1b,NoAI:1b,Rotation:[0f,0f],equipment:{saddle:{id:\"minecraft:saddle\"}}}");
 			world.getServer().runCommand("ride @p[name=!Friend] mount @n[type=horse]");
@@ -99,6 +92,24 @@ public class PlpClientTest implements FabricClientGameTest {
 			world.getServer().runOnServer(server ->
 					server.getPlayerList().remove(server.getPlayerList().getPlayerByName("Friend")));
 		}
+	}
+
+	private static void moveFriend(ClientGameTestContext context, TestSingleplayerContext world, int blocks) {
+		world.getServer().runCommand("execute as @p[name=!Friend] at @s run tp Friend ~ ~ ~" + blocks);
+		context.waitTicks(10);
+		// nothing ticks a fake connection, and a player that never ticked is left off the locator bar
+		world.getServer().runOnServer(server -> {
+			ServerPlayer friend = server.getPlayerList().getPlayerByName("Friend");
+			friend.doTick();
+			server.overworld().getWaypointManager().trackWaypoint(friend);
+		});
+		context.waitTicks(60);
+	}
+
+	private static void look(ClientGameTestContext context, TestSingleplayerContext world, int pitch, String screenshot) {
+		world.getServer().runCommand("execute as @p[name=!Friend] at @s run tp @s ~ ~ ~ 0 " + pitch);
+		context.waitTicks(20);
+		context.takeScreenshot(screenshot);
 	}
 
 	private static void assertNames(ClientGameTestContext context, int expected) {

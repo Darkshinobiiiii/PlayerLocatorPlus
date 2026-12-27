@@ -3,5 +3,10 @@
   "text.autoconfig.shinobi-locator.option.showHeadsOnTab": "Show heads on Tab",
   "text.autoconfig.shinobi-locator.option.showNamesOnTab": "Show names on Tab",
   "text.autoconfig.shinobi-locator.option.alwaysShowHeads": "Always show heads",
-  "text.autoconfig.shinobi-locator.option.arrowDistance": "Up/down arrow distance (blocks)"
+  "text.autoconfig.shinobi-locator.option.showArrows": "Show up/down arrows",
+  "text.autoconfig.shinobi-locator.option.hudAnimationSpeed": "HUD slide speed (0 = instant)",
+  "text.autoconfig.shinobi-locator.option.fadeMarkers": "Fade far markers",
+  "text.autoconfig.shinobi-locator.option.fadeStart": "Fade starts at (blocks)",
+  "text.autoconfig.shinobi-locator.option.fadeEnd": "Fade ends at (blocks)",
+  "text.autoconfig.shinobi-locator.option.fadeEndOpacity": "Faded opacity (0 to 1)"
 }

@@ -7,9 +7,11 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
+import net.minecraft.client.gui.contextualbar.LocatorBar;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -21,6 +23,9 @@ public class HudMixin {
 	@Shadow
 	@Final
 	private Minecraft minecraft;
+
+	@Unique
+	private LocatorBar plp$markers;
 
 	// keep the XP bar where vanilla would swap in the locator bar
 	@Inject(method = "nextContextualInfoState", at = @At("RETURN"), cancellable = true)
@@ -44,12 +49,13 @@ public class HudMixin {
 		LocatorOverlay.pop(graphics);
 	}
 
-	// after the hearts and before the level number, so the number stays on top of the markers
+	// the game's own locator bar draws its icons on the XP bar, after the hearts and before the level number
 	@Inject(method = "extractPlayerHealth", at = @At("RETURN"))
 	private void plp$drawMarkers(CallbackInfo ci, @Local(argsOnly = true) GuiGraphicsExtractor graphics) {
 		LocatorOverlay.pop(graphics);
 		if (LocatorOverlay.experienceBar) {
-			LocatorOverlay.render(graphics, minecraft.getDeltaTracker(), true);
+			if (plp$markers == null) plp$markers = new LocatorBar(minecraft);
+			plp$markers.extractRenderState(graphics, minecraft.getDeltaTracker());
 		}
 	}
 
