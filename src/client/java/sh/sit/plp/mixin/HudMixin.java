@@ -44,15 +44,14 @@ public class HudMixin {
 		LocatorOverlay.push(graphics);
 	}
 
-	@Inject(method = {"extractVehicleHealth", "extractSelectedItemName", "extractOverlayMessage", "extractChat"}, at = @At("RETURN"))
+	@Inject(method = {"extractPlayerHealth", "extractVehicleHealth", "extractSelectedItemName", "extractOverlayMessage", "extractChat"}, at = @At("RETURN"))
 	private void plp$lower(CallbackInfo ci, @Local(argsOnly = true) GuiGraphicsExtractor graphics) {
 		LocatorOverlay.pop(graphics);
 	}
 
-	// the game's own locator bar draws its icons on the XP bar, after the hearts and before the level number
-	@Inject(method = "extractPlayerHealth", at = @At("RETURN"))
+	// the game's own locator bar draws its icons right after the XP bar's background, under the level number
+	@Inject(method = "extractHotbarAndDecorations", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/contextualbar/ContextualBar;extractBackground(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V", shift = At.Shift.AFTER))
 	private void plp$drawMarkers(CallbackInfo ci, @Local(argsOnly = true) GuiGraphicsExtractor graphics) {
-		LocatorOverlay.pop(graphics);
 		if (LocatorOverlay.experienceBar) {
 			if (plp$markers == null) plp$markers = new LocatorBar(minecraft);
 			plp$markers.extractRenderState(graphics, minecraft.getDeltaTracker());
