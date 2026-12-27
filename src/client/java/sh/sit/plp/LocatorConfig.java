@@ -11,6 +11,8 @@ public class LocatorConfig implements ConfigData {
 	public boolean showHeadsOnTab = true;
 	public boolean showNamesOnTab = true;
 	public boolean alwaysShowHeads = false;
+	/** up and down arrows show only within this many blocks */
+	public int arrowDistance = 128;
 
 	public static LocatorConfig get() {
 		return AutoConfig.getConfigHolder(LocatorConfig.class).getConfig();

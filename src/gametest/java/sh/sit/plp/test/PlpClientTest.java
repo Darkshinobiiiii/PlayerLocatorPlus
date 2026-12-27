@@ -61,6 +61,14 @@ public class PlpClientTest implements FabricClientGameTest {
 				context.takeScreenshot(look[1]);
 			}
 
+			// the friend is 20 blocks away, so a 10 block limit must remove the arrow
+			context.runOnClient(client -> LocatorConfig.get().arrowDistance = 10);
+			world.getServer().runCommand("execute as @p[name=!Friend] at @s run tp @s ~ ~ ~ 0 70");
+			context.waitTicks(20);
+			context.takeScreenshot("arrow_beyond_limit");
+			context.runOnClient(client -> LocatorConfig.get().arrowDistance = 128);
+			world.getServer().runCommand("execute as @p[name=!Friend] at @s run tp @s ~ ~ ~ 0 0");
+
 			world.getServer().runCommand("execute at @p[name=!Friend] run summon horse ~ ~ ~ {Tame:1b,NoAI:1b,Rotation:[0f,0f],equipment:{saddle:{id:\"minecraft:saddle\"}}}");
 			world.getServer().runCommand("ride @p[name=!Friend] mount @n[type=horse]");
 			context.waitTicks(40);

@@ -2,5 +2,6 @@
   "text.autoconfig.shinobi-locator.title": "Shinobi Locator",
   "text.autoconfig.shinobi-locator.option.showHeadsOnTab": "Show heads on Tab",
   "text.autoconfig.shinobi-locator.option.showNamesOnTab": "Show names on Tab",
-  "text.autoconfig.shinobi-locator.option.alwaysShowHeads": "Always show heads"
+  "text.autoconfig.shinobi-locator.option.alwaysShowHeads": "Always show heads",
+  "text.autoconfig.shinobi-locator.option.arrowDistance": "Up/down arrow distance (blocks)"
 }

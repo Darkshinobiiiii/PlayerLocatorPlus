@@ -52,6 +52,12 @@ public final class LocatorOverlay {
 		}
 	}
 
+	/** arrows are only for players close by; far ones have no exact position, so their distance is infinite */
+	public static boolean isNear(TrackedWaypoint waypoint, Entity camera) {
+		double limit = LocatorConfig.get().arrowDistance;
+		return waypoint.distanceSquared(camera) <= limit * limit;
+	}
+
 	/** @param drawDots false when the vanilla locator bar has already drawn its own markers */
 	public static void render(GuiGraphicsExtractor graphics, DeltaTracker delta, boolean drawDots) {
 		shown = 0;
@@ -99,7 +105,9 @@ public final class LocatorOverlay {
 						client.gui.hud.getWaypointStyles().get(waypoint.icon().style).sprite(distance), x, y, 9, 9, color);
 			}
 
-			TrackedWaypoint.PitchDirection pitch = waypoint.pitchDirectionToCamera(level, client.gameRenderer, partial);
+			TrackedWaypoint.PitchDirection pitch = isNear(waypoint, camera)
+					? waypoint.pitchDirectionToCamera(level, client.gameRenderer, partial)
+					: TrackedWaypoint.PitchDirection.NONE;
 			if (drawDots && pitch != TrackedWaypoint.PitchDirection.NONE) {
 				boolean down = pitch == TrackedWaypoint.PitchDirection.DOWN;
 				graphics.blitSprite(RenderPipelines.GUI_TEXTURED, down ? ARROW_DOWN : ARROW_UP, x + 1, y + (down ? 6 : -6), 7, 5);
