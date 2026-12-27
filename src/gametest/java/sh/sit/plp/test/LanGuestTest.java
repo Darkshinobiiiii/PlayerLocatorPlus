@@ -53,6 +53,8 @@ public class LanGuestTest implements FabricClientGameTest {
 						if (client.level != null) client.disconnectFromWorld(Component.literal("leaving"));
 					});
 					context.waitFor(client -> client.level == null, 600);
+					// leaving lands on the server list, the test framework wants the title screen at the end
+					context.setScreen(() -> new TitleScreen());
 				}
 				case "sneak_on" -> context.getInput().holdKey(options -> options.keyShift);
 				case "sneak_off" -> context.getInput().releaseKey(options -> options.keyShift);
