@@ -6,7 +6,7 @@ A fork of [timas130/PlayerLocatorPlus](https://github.com/timas130/PlayerLocator
 
 The `locator_bar` gamerule must be on. Requires Fabric Loader, Cloth Config and Java 25. Mod Menu is optional.
 
-Settings (`config/shinobi-locator.json`): `showHeadsOnTab`, `showNamesOnTab`, `alwaysShowHeads`.
+Settings (`config/shinobi-locator.json`): `showHeadsOnTab`, `showNamesOnTab`, `alwaysShowHeads`, `arrowDistance` (up and down arrows show only within this many blocks, default 128).
 
 ## License
 
