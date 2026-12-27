@@ -145,8 +145,10 @@ def gametestJar = tasks.register("gametestJar", Jar) {
 tasks.register("prodClientTest", ClientProductionRunTask) {
 	mods.setFrom(tasks.named("shadowJar"), gametestJar, configurations.productionRuntimeMods)
 	jvmArgs.add("-Dfabric.client.gametest")
+	jvmArgs.add("-Drenderpearl.vulkan.allowcpudevice=true")
 	runDir = layout.buildDirectory.dir("prodrun")
-	useXVFB = true
+	// CI provides its own 24-bit display, the 8-bit default has no OpenGL visual
+	useXVFB = false
 }
 
 // configure the maven publication

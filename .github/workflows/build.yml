@@ -45,17 +45,14 @@ jobs:
           TAG="v$VERSION"
           JAR="build/libs/player-locator-plus-$VERSION.jar"
           test -f "$JAR"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$JAR" --clobber
-            gh release edit "$TAG" --prerelease
-          else
-            gh release create "$TAG" "$JAR" --prerelease --target "$GITHUB_SHA" --title "Player Locator Plus $VERSION (client-side)" --notes-file .github/release-notes.md
-          fi
+          # recreate, so the tag always matches the source the jar was built from
+          gh release delete "$TAG" --yes --cleanup-tag || true
+          gh release create "$TAG" "$JAR" --prerelease --target "$GITHUB_SHA" --title "Player Locator Plus $VERSION (client-side)" --notes-file .github/release-notes.md
       - name: start a real client with the built jar
         timeout-minutes: 12
         run: |
           mkdir -p build/prodrun
-          printf 'version:4896\nonboardAccessibility:false\n' > build/prodrun/options.txt
+          printf 'version:4896\nonboardAccessibility:false\npreferredGraphicsBackend:"opengl"\n' > build/prodrun/options.txt
           # if the client hangs, record what every thread is doing and stop it
           (
             sleep 240
@@ -65,7 +62,7 @@ jobs:
             done
           ) > /dev/null 2>&1 &
           set -o pipefail
-          ./gradlew prodClientTest --stacktrace 2>&1 | tee test.log
+          xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew prodClientTest --no-daemon --stacktrace 2>&1 | tee test.log
       - name: mark the release as tested
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         run: gh release edit "v$(sed -n 's/^mod_version=//p' gradle.properties)" --prerelease=false --latest
