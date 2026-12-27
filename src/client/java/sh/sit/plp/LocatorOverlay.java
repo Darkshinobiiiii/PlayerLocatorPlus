@@ -25,7 +25,8 @@ import java.util.UUID;
 public final class LocatorOverlay {
 	private static final Identifier ARROW_UP = Identifier.withDefaultNamespace("hud/locator_bar_arrow_up");
 	private static final Identifier ARROW_DOWN = Identifier.withDefaultNamespace("hud/locator_bar_arrow_down");
-	private static final int HUD_LIFT = 24;
+	/** how far the HUD moves up, a little more when a name has to clear an up arrow */
+	private static int lift = 16;
 
 	/** set by the HUD mixin: the XP bar is the bar being shown */
 	public static boolean experienceBar;
@@ -34,12 +35,12 @@ public final class LocatorOverlay {
 	private static long namesDrawnAt;
 	private static boolean lifted;
 
-	private record Name(String text, double angle, int x) {}
+	private record Name(String text, double angle, int x, boolean arrowAbove) {}
 
 	public static void push(GuiGraphicsExtractor graphics) {
 		if (System.nanoTime() - namesDrawnAt < 100_000_000L) {
 			graphics.pose().pushMatrix();
-			graphics.pose().translate(0.0F, -HUD_LIFT);
+			graphics.pose().translate(0.0F, -lift);
 			lifted = true;
 		}
 	}
@@ -84,9 +85,13 @@ public final class LocatorOverlay {
 
 			if (info != null && heads) {
 				String name = info.getProfile().name();
-				// frame in the marker color, so it still reads as that player's icon
-				graphics.fill(x, y, x + 9, y + 9, ARGB.opaque(color));
-				PlayerFaceExtractor.extractRenderState(graphics, info.getSkin().body().texturePath(), x + 1, y + 1, 7,
+				// small outline in the marker color around the face
+				int outline = ARGB.opaque(color);
+				graphics.fill(x + 2, y + 1, x + 7, y + 2, outline);
+				graphics.fill(x + 2, y + 7, x + 7, y + 8, outline);
+				graphics.fill(x + 1, y + 2, x + 2, y + 7, outline);
+				graphics.fill(x + 7, y + 2, x + 8, y + 7, outline);
+				PlayerFaceExtractor.extractRenderState(graphics, info.getSkin().body().texturePath(), x + 2, y + 2, 5,
 						info.showHat(), name.equals("Dinnerbone") || name.equals("Grumm"), -1);
 			} else if (drawDots) {
 				float distance = Mth.sqrt((float) waypoint.distanceSquared(camera));
@@ -94,31 +99,37 @@ public final class LocatorOverlay {
 						client.gui.hud.getWaypointStyles().get(waypoint.icon().style).sprite(distance), x, y, 9, 9, color);
 			}
 
-			if (drawDots) {
-				TrackedWaypoint.PitchDirection pitch = waypoint.pitchDirectionToCamera(level, client.gameRenderer, partial);
-				if (pitch != TrackedWaypoint.PitchDirection.NONE) {
-					boolean down = pitch == TrackedWaypoint.PitchDirection.DOWN;
-					graphics.blitSprite(RenderPipelines.GUI_TEXTURED, down ? ARROW_DOWN : ARROW_UP, x + 1, y + (down ? 6 : -6), 7, 5);
-				}
+			TrackedWaypoint.PitchDirection pitch = waypoint.pitchDirectionToCamera(level, client.gameRenderer, partial);
+			if (drawDots && pitch != TrackedWaypoint.PitchDirection.NONE) {
+				boolean down = pitch == TrackedWaypoint.PitchDirection.DOWN;
+				graphics.blitSprite(RenderPipelines.GUI_TEXTURED, down ? ARROW_DOWN : ARROW_UP, x + 1, y + (down ? 6 : -6), 7, 5);
 			}
 
-			if (info != null && names) plaques.add(new Name(info.getProfile().name(), angle, x));
+			if (info != null && names) {
+				plaques.add(new Name(info.getProfile().name(), angle, x, pitch == TrackedWaypoint.PitchDirection.UP));
+			}
 		});
 
 		// the player closest to the crosshair gets their name first, overlapping names are skipped
 		plaques.sort(Comparator.comparingDouble(plaque -> Math.abs(plaque.angle())));
 		Font font = client.font;
 		List<int[]> taken = new ArrayList<>();
-		int nameY = y - 19;
+		int newLift = 16;
 		for (Name plaque : plaques) {
 			int width = font.width(plaque.text()) + 8;
 			int left = plaque.x() + 4 - width / 2;
 			if (taken.stream().anyMatch(range -> left <= range[1] + 2 && left + width >= range[0] - 2)) continue;
 			taken.add(new int[]{left, left + width});
-			graphics.fill(left, nameY, left + width, nameY + 12, 0xC0000000);
+			// right above the bar, raised if this player has an up arrow
+			int nameY = y - (plaque.arrowAbove() ? 19 : 13);
+			if (plaque.arrowAbove()) newLift = 22;
+			graphics.fill(left, nameY, left + width, nameY + 13, 0xC0000000);
 			graphics.text(font, plaque.text(), left + 4, nameY + 2, 0xFFFFFFFF, false);
 			shown++;
 		}
-		if (shown > 0) namesDrawnAt = System.nanoTime();
+		if (shown > 0) {
+			lift = newLift;
+			namesDrawnAt = System.nanoTime();
+		}
 	}
 }

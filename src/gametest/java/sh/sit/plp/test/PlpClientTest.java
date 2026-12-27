@@ -53,6 +53,14 @@ public class PlpClientTest implements FabricClientGameTest {
 			assertNames(context, 1);
 			context.takeScreenshot("on_foot_tab");
 
+			// looking up puts the friend below the view and looking down puts them above, for both arrows
+			for (String[] look : new String[][]{{"-70", "arrow_down"}, {"70", "arrow_up"}, {"0", "level"}}) {
+				world.getServer().runCommand("execute as @p[name=!Friend] at @s run tp @s ~ ~ ~ 0 " + look[0]);
+				context.waitTicks(20);
+				assertNames(context, 1);
+				context.takeScreenshot(look[1]);
+			}
+
 			world.getServer().runCommand("execute at @p[name=!Friend] run summon horse ~ ~ ~ {Tame:1b,NoAI:1b,Rotation:[0f,0f],equipment:{saddle:{id:\"minecraft:saddle\"}}}");
 			world.getServer().runCommand("ride @p[name=!Friend] mount @n[type=horse]");
 			context.waitTicks(40);
