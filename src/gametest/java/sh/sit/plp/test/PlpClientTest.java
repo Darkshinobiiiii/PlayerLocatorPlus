@@ -2,7 +2,6 @@ package sh.sit.plp.test;
 
 import com.mojang.authlib.GameProfile;
 import io.netty.channel.embedded.EmbeddedChannel;
-import me.shedaniel.autoconfig.AutoConfigClient;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
@@ -10,12 +9,11 @@ import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
-import sh.sit.plp.PlayerLocatorPlusClient;
-import sh.sit.plp.config.ModConfig;
+import sh.sit.plp.TabOverlay;
 
 import java.util.UUID;
 
-/** Adds a second player to a world and checks the bar, the Tab view and the gamerule. */
+/** Adds a second player to a world and checks the Tab view with the gamerule on and off. */
 public class PlpClientTest implements FabricClientGameTest {
 	@Override
 	public void runTest(ClientGameTestContext context) {
@@ -44,41 +42,31 @@ public class PlpClientTest implements FabricClientGameTest {
 				server.overworld().getWaypointManager().trackWaypoint(friend);
 			});
 			context.waitTicks(60);
-			assertBarVisible(context, true);
+			assertNames(context, 0);
 			context.takeScreenshot("locator");
 
 			context.getInput().holdKey(options -> options.keyPlayerList);
-			context.waitTicks(40);
-			context.runOnClient(client -> {
-				if (PlayerLocatorPlusClient.INSTANCE.getCurrentHudOffset() <= 0) {
-					throw new AssertionError("no name shown while Tab is held");
-				}
-			});
+			context.waitTicks(20);
+			assertNames(context, 1);
 			context.takeScreenshot("tab");
-			context.getInput().releaseKey(options -> options.keyPlayerList);
 
 			world.getServer().runCommand("gamerule locator_bar false");
 			context.waitTicks(40);
-			assertBarVisible(context, false);
-			context.takeScreenshot("gamerule_off");
-
-			// the config screen loads the Cloth Config mixin
-			context.setScreen(() -> AutoConfigClient.getConfigScreen(ModConfig.class, null).get());
+			context.runOnClient(client -> TabOverlay.shown = 0);
 			context.waitTicks(10);
-			context.takeScreenshot("config");
-			context.setScreen(() -> null);
+			assertNames(context, 0);
+			context.takeScreenshot("gamerule_off");
+			context.getInput().releaseKey(options -> options.keyPlayerList);
 
 			world.getServer().runOnServer(server ->
 					server.getPlayerList().remove(server.getPlayerList().getPlayerByName("Friend")));
 		}
 	}
 
-	private static void assertBarVisible(ClientGameTestContext context, boolean expected) {
+	private static void assertNames(ClientGameTestContext context, int expected) {
 		context.runOnClient(client -> {
-			if (PlayerLocatorPlusClient.INSTANCE.isBarVisible() != expected) {
-				StringBuilder seen = new StringBuilder();
-				client.getConnection().getWaypointManager().forEachWaypoint(client.getCameraEntity(), w -> seen.append(w.id()).append(' '));
-				throw new AssertionError("expected locator bar visible = " + expected + ", client waypoints: " + seen);
+			if (TabOverlay.shown != expected) {
+				throw new AssertionError("expected " + expected + " names, drew " + TabOverlay.shown);
 			}
 		});
 	}

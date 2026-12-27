@@ -3,7 +3,7 @@
   "id": "player-locator-plus",
   "version": "${version}",
   "name": "Player Locator Plus",
-  "description": "Client-side locator bar: track other players on your experience bar",
+  "description": "Heads and names on the vanilla locator bar while Tab is held",
   "authors": [
     "sit <me@sit.sh>"
   ],
@@ -18,23 +18,9 @@
   "mixins": [
     "player-locator-plus.client.mixins.json"
   ],
-  "entrypoints": {
-    "client": [
-      "sh.sit.plp.PlayerLocatorPlusClient::INSTANCE"
-    ],
-    "modmenu": [
-      "sh.sit.plp.ModMenuEntrypoint::INSTANCE"
-    ]
-  },
   "depends": {
     "fabricloader": ">=0.19.5",
     "minecraft": "~26.3",
-    "java": ">=25",
-    "fabric-api": "*",
-    "cloth-config": ">=26.3"
-  },
-  "accessWidener": "player-locator-plus.accesswidener",
-  "suggests": {
-    "modmenu": "*"
+    "java": ">=25"
   }
 }

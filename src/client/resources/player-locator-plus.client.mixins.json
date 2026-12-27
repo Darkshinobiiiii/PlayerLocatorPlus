@@ -3,11 +3,8 @@
   "minVersion": "0.8",
   "package": "sh.sit.plp.mixin",
   "compatibilityLevel": "JAVA_21",
-  "mixins": [
-  ],
   "client": [
-    "AutoconfigGuiRegistryAccessMixin",
-    "HudMixin"
+    "LocatorBarMixin"
   ],
   "injectors": {
     "defaultRequire": 1
