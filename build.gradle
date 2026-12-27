@@ -78,6 +78,8 @@ dependencies {
 	productionRuntimeMods("net.fabricmc.fabric-api:fabric-api:${project.fabric_version}") {
 		transitive = false
 	}
+	// the test framework is not part of the normal Fabric API jar
+	productionRuntimeMods(fabricApi.module("fabric-client-gametest-api-v1", project.fabric_version))
 	productionRuntimeMods("me.shedaniel.cloth:cloth-config-fabric:${project.cloth_config_version}") {
 		transitive = false
 	}
@@ -147,7 +149,7 @@ tasks.register("prodClientTest", ClientProductionRunTask) {
 	jvmArgs.add("-Dfabric.client.gametest")
 	jvmArgs.add("-Drenderpearl.vulkan.allowcpudevice=true")
 	runDir = layout.buildDirectory.dir("prodrun")
-	// CI provides its own 24-bit display, the 8-bit default has no OpenGL visual
+	// CI provides its own 24-bit display, the 8-bit default froze the renderer
 	useXVFB = false
 }
 
