@@ -7,7 +7,6 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.PlayerFaceExtractor;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.PlayerInfo;
-import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
@@ -57,8 +56,9 @@ public final class TabOverlay {
 		int nameY = headY - 13;
 		for (Face face : faces) {
 			String name = face.info().getProfile().name();
+			boolean upsideDown = name.equals("Dinnerbone") || name.equals("Grumm");
 			PlayerFaceExtractor.extractRenderState(graphics, face.info().getSkin().body().texturePath(), face.x(), headY, 8,
-					face.info().showHat(), LivingEntityRenderer.isUpsideDownName(name), -1);
+					face.info().showHat(), upsideDown, -1);
 
 			int width = font.width(name) + 8;
 			int left = face.x() + 4 - width / 2;
